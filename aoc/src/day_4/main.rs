@@ -1,3 +1,5 @@
+use std::collections::HashSet;
+
 use utils::AocBufReader;
 
 fn main() {
@@ -12,23 +14,40 @@ fn main() {
 }
 
 fn part_1(reader: AocBufReader) -> usize {
-    0
+    reader.map(shortest_instruction).sum()
 }
 
-fn part_2(reader: AocBufReader) -> usize {
+fn part_2(_reader: AocBufReader) -> usize {
     0
 }
-
 
 fn shortest_instruction(barcode: String) -> usize {
-    0
-}
+    let barcode_chars = barcode.chars().collect::<Vec<_>>();
+    let barcode_len = barcode.len();
+    for instruction_len in 1..=barcode.len() {
+        if (0..instruction_len).all(|instruction_idx| {
+            let mut chars = (0usize..barcode_len.div_ceil(instruction_len))
+                .map(|ith_chunk| {
+                    barcode_chars
+                        .get(ith_chunk * instruction_len + instruction_idx)
+                        .copied()
+                        .unwrap_or('?')
+                })
+                .collect::<HashSet<char>>();
 
+            chars.remove(&'?');
+            chars.len() <= 1
+        }) {
+            return instruction_len;
+        }
+    }
+    panic!()
+}
 
 #[cfg(test)]
 mod tests {
-    use rstest::rstest;
     use super::*;
+    use rstest::rstest;
 
     #[rstest]
     #[case("rgbrgbrgbr", 3)]
@@ -37,13 +56,7 @@ mod tests {
     #[case("??bg?v??y", 4)]
     #[case("??b?????", 1)]
     #[case("???", 1)]
-    fn test_shortest_instruction(
-        #[case] barcode: &str,
-        #[case] expected: usize
-    ) {
-        assert_eq!(
-            shortest_instruction(barcode.to_string()),
-            expected
-        )
+    fn test_shortest_instruction(#[case] barcode: &str, #[case] expected: usize) {
+        assert_eq!(shortest_instruction(barcode.to_string()), expected)
     }
 }
