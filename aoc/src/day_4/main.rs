@@ -17,8 +17,8 @@ fn part_1(reader: AocBufReader) -> usize {
     reader.map(shortest_instruction).sum()
 }
 
-fn part_2(_reader: AocBufReader) -> usize {
-    0
+fn part_2(reader: AocBufReader) -> usize {
+    shortest_instruction(reader.collect::<Vec<_>>().concat())
 }
 
 fn shortest_instruction(barcode: String) -> usize {
