@@ -33,37 +33,41 @@ fn main() {
     );
 }
 
-fn apply_buttons(start: &str, buttons: Vec<&Button>) -> usize {
-    let mut result = start.to_string();
-    for button in buttons.into_iter() {
-        match button {
-            Button::Digit { val } => result.push(*val),
-            Button::Multiply { val } => {
-                let number = result.parse::<usize>().unwrap();
-                result = (number * (val.to_digit(10u32).unwrap() as usize)).to_string();
-            }
-            Button::Divide { val } => {
-                let number = result.parse::<usize>().unwrap();
-                result = (number / (val.to_digit(10u32).unwrap() as usize)).to_string();
-            }
-            Button::Replace { from, to } => {
-                result = result.replace(*from, &to.to_string());
-            }
-            Button::Octal => {
-                let number = result.parse::<usize>().unwrap();
-                result = format!("{number:o}");
-            }
-            Button::Backspace => {
-                let n_chars = result.len();
-                if n_chars <= 1 {
-                    result = "0".to_string();
-                } else {
-                    result = result[..(n_chars - 1)].to_string()
-                }
+fn apply_button(mut start: String, button: &Button) -> String {
+    match button {
+        Button::Digit { val } => start.push(*val),
+        Button::Multiply { val } => {
+            let number = start.parse::<usize>().unwrap();
+            start = (number * (val.to_digit(10u32).unwrap() as usize)).to_string();
+        }
+        Button::Divide { val } => {
+            let number = start.parse::<usize>().unwrap();
+            start = (number / (val.to_digit(10u32).unwrap() as usize)).to_string();
+        }
+        Button::Replace { from, to } => {
+            start = start.replace(*from, &to.to_string());
+        }
+        Button::Octal => {
+            let number = start.parse::<usize>().unwrap();
+            start = format!("{number:o}");
+        }
+        Button::Backspace => {
+            let n_chars = start.len();
+            if n_chars <= 1 {
+                start = "0".to_string();
+            } else {
+                start = start[..(n_chars - 1)].to_string()
             }
         }
     }
+    start
+}
 
+fn apply_buttons(start: &str, buttons: Vec<&Button>) -> usize {
+    let mut result = start.to_string();
+    for button in buttons.into_iter() {
+        result = apply_button(result, button);
+    }
     result.parse::<usize>().unwrap()
 }
 
