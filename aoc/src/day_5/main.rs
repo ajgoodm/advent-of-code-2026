@@ -29,7 +29,12 @@ fn main() {
     );
     println!(
         "part 2: {}",
-        part_2(AocBufReader::from_string("aoc/src/day_5/data/part_1.txt"))
+        part_2(
+            AocBufReader::from_string("aoc/src/day_5/data/part_1.txt")
+                .next()
+                .unwrap()
+                .into()
+        )
     );
 }
 
@@ -87,8 +92,31 @@ fn part_1(microwave: Microwave) -> usize {
         .sum()
 }
 
-fn part_2(_reader: AocBufReader) -> usize {
-    0
+fn part_2(microwave: Microwave) -> usize {
+    let mut visited: HashSet<String> = HashSet::new();
+    let mut to_visit: Vec<String> = vec!["0".to_string()];
+
+    while let Some(next) = to_visit.pop() {
+        for button in microwave.buttons.iter() {
+            let mut candidate = apply_button(next.clone(), button);
+            if candidate.len() > 4 {
+                // the button didn't actually do anything
+                candidate = next.clone();
+            }
+
+            if !visited.contains(&candidate) {
+                visited.insert(candidate.clone());
+                to_visit.push(candidate);
+            }
+        }
+    }
+
+    visited
+        .into_iter()
+        .map(|x| x.parse::<usize>().unwrap())
+        .collect::<HashSet<usize>>()
+        .into_iter()
+        .sum()
 }
 
 #[derive(Debug)]
@@ -172,5 +200,11 @@ mod tests {
     fn test_part_1() {
         let microwave: Microwave = "[9] [*9] [/2] [1->9] [oct] [bksp]".to_string().into();
         assert_eq!(part_1(microwave), 4268)
+    }
+
+    #[test]
+    fn test_part_2() {
+        let microwave: Microwave = "[9] [*9] [/2] [1->9] [oct] [bksp]".to_string().into();
+        assert_eq!(part_2(microwave), 35332647)
     }
 }
