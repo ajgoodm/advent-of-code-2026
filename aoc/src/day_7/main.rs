@@ -107,6 +107,38 @@ fn part_1(map: Map) -> (isize, isize) {
     map.find(&"SHOVEL".to_string())
 }
 
+/// Doing this the ssame way as part 1 doesn't work.
+/// There are some locations that are not directly defined.
+/// Even if we consider inverting instructions:
+///   * A is DELTA from B -> B is -DELTA from A
+///   * A is between B and C -> we can solve for
+///     the third's location if we know the two others.
+///
+/// We don't have enough information to directly track down X.
+/// The list of rules is also a large system of linear equations;
+/// We'll just make the relevant matrix and use an off-the-shelf solver.
+///   * A is at P -> A = P
+///   * A is DELTA from B -> A = B + DELTA -> A - B = DELTA
+///   * A is between B and C -> B + C = 2 A -> 2A - B - C = 0 (A is the average of B and C)
+///
+/// We'll build our matrix to represent these equations:
+///   X * Lights = P,
+///
+/// where X is a matrix of coefficients with one row per instruction and
+/// one column per light. Lights is a column vector whose elements are
+/// the light's locations. P is a column vector representing the solutions
+/// of the equations implied by each instruction. As an example, consider
+/// equations for lights A, B, C, and D (for illustration, this might not
+/// admit a solution):
+///
+///       matrix X           Lights
+///   A   B   C   D
+/// | 1   0   0   0   ...|   | A |   | P |  "A is at P"
+/// | 1  -1   0   0   ...|   | B |   | D |  "A is D from B"
+/// | 0  -1   2  -1   ...| * | C | = | 0 |  "C is between B and D"
+/// | ...                |   | D |   |...|
+/// | ...                |   |...|   |...|
+///
 fn part_2(map: Map) -> (isize, isize) {
     map.find(&"X".to_string())
 }
