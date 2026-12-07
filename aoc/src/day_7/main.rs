@@ -25,10 +25,11 @@ fn main() {
         "aoc/src/day_7/data/part_1.txt",
     )));
     println!("part 1: {},{}", row, col);
-    println!(
-        "part 2: {}",
-        part_2(AocBufReader::from_string("aoc/src/day_7/data/part_1.txt"))
-    );
+
+    let (row, col) = part_2(Map::new(AocBufReader::from_string(
+        "aoc/src/day_7/data/part_1.txt",
+    )));
+    println!("part 2: {},{}", row, col);
 }
 
 #[derive(Debug)]
@@ -106,8 +107,8 @@ fn part_1(map: Map) -> (isize, isize) {
     map.find(&"SHOVEL".to_string())
 }
 
-fn part_2(_reader: AocBufReader) -> usize {
-    0
+fn part_2(map: Map) -> (isize, isize) {
+    map.find(&"X".to_string())
 }
 
 #[cfg(test)]
