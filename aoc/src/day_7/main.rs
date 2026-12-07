@@ -41,12 +41,12 @@ enum Instruction {
 
 #[derive(Debug)]
 struct Map {
-    locations: HashMap<String, Instruction>,
+    instructions: HashMap<String, Instruction>,
 }
 
 impl Map {
     fn find(&self, needle: &String) -> (isize, isize) {
-        let location = self.locations.get(needle).unwrap();
+        let location = self.instructions.get(needle).unwrap();
         match location {
             Instruction::Is { coord } => (coord.row, coord.col),
             Instruction::Between { x, y } => {
@@ -98,7 +98,7 @@ impl Map {
 
     fn new(lines: impl Iterator<Item = String>) -> Self {
         Map {
-            locations: lines.map(Map::parse_line).collect(),
+            instructions: lines.map(Map::parse_line).collect(),
         }
     }
 }
