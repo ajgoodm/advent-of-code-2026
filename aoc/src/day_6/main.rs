@@ -1,6 +1,6 @@
 use std::collections::{HashMap, HashSet};
 
-use utils::{AocBufReader, DijkstraSearchable};
+use utils::{shortest_path_length, AocBufReader, DijkstraSearchable};
 
 fn main() {
     println!(
@@ -26,12 +26,69 @@ fn part_1(mut map: Map) -> usize {
     *map.to_from.keys().next().unwrap()
 }
 
-fn part_2(
-    _map: Map,
-    _needle: usize,
-    _three_points: [(usize, (usize, usize)); 3],
-) -> (usize, usize) {
-    (0, 0)
+fn part_2(map: Map, needle: usize, three_points: [(usize, (usize, usize)); 3]) -> (usize, usize) {
+    let mut known_points: Vec<(usize, (usize, usize))> = three_points.into();
+
+    for xx in map.to_from.keys() {
+        if let Some((row, col)) = part_2_inner(&map, *xx, &known_points) {
+            known_points.push((*xx, (row, col)))
+        }
+
+        if let Some((row, col)) = part_2_inner(&map, needle, &known_points) {
+            return (row, col);
+        }
+    }
+
+    panic!("we've reached the end");
+}
+
+fn part_2_inner(
+    map: &Map,
+    needle: usize,
+    points: &[(usize, (usize, usize))],
+) -> Option<(usize, usize)> {
+    let mut points_iter = points.iter();
+    let (first, coords_1) = points_iter.next().unwrap();
+    let mut candidates = part_2_candidates(
+        *coords_1,
+        shortest_path_length(map, *first, [needle].into()).unwrap(),
+    );
+
+    for (next, coords) in points_iter {
+        let to_intersect = part_2_candidates(
+            *coords,
+            shortest_path_length(map, *next, [needle].into()).unwrap(),
+        );
+        candidates.retain(|x| to_intersect.contains(x));
+    }
+
+    if candidates.len() != 1 {
+        None
+    } else {
+        Some(candidates.into_iter().next().unwrap())
+    }
+}
+
+fn part_2_candidates(origin: (usize, usize), manhattan_dist: usize) -> HashSet<(usize, usize)> {
+    let start_row = origin.0 as isize;
+    let start_col = origin.1 as isize;
+    let dist = manhattan_dist as isize;
+
+    (0..=dist)
+        .flat_map(|rise| {
+            let run = dist - rise;
+            [
+                (start_row + rise, start_col + run),
+                (start_row + rise, start_col - run),
+                (start_row - rise, start_col + run),
+                (start_row - rise, start_col - run),
+            ]
+            .into_iter()
+            .filter(|(row, col)| *row >= 0 && *col >= 0)
+            .collect::<HashSet<_>>()
+        })
+        .map(|(row, col)| (row as usize, col as usize))
+        .collect()
 }
 
 #[derive(Debug, Clone)]
@@ -78,7 +135,7 @@ impl Map {
     }
 }
 
-impl DijkstraSearchable for Map {
+impl DijkstraSearchable for &Map {
     type Node = usize;
     type Cost = usize;
 
@@ -125,7 +182,7 @@ mod tests {
                 .map(|x| x.to_string()),
         );
         assert_eq!(
-            shortest_path_length(map.clone(), start, [end].into()),
+            shortest_path_length(&map, start, [end].into()),
             Some(expected)
         );
     }
