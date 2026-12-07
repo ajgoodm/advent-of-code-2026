@@ -1,6 +1,8 @@
 use std::collections::HashMap;
 use std::sync::LazyLock;
 
+use itertools::Itertools;
+use nalgebra::DMatrix;
 use regex::Regex;
 
 use coord_2d::Coord2D;
@@ -41,13 +43,18 @@ enum Instruction {
 
 #[derive(Debug)]
 struct Map {
-    instructions: HashMap<String, Instruction>,
+    instructions: Vec<(String, Instruction)>,
 }
 
 impl Map {
     fn find(&self, needle: &String) -> (isize, isize) {
-        let location = self.instructions.get(needle).unwrap();
-        match location {
+        let (_, instruction) = self
+            .instructions
+            .iter()
+            .rev()
+            .find(|(x, _)| x == needle)
+            .unwrap();
+        match instruction {
             Instruction::Is { coord } => (coord.row, coord.col),
             Instruction::Between { x, y } => {
                 let (r1, c1) = Map::find(self, x);
@@ -96,6 +103,38 @@ impl Map {
         }
     }
 
+    /// A sorted list of all location strings represented by
+    /// a map of string to its position in the sorted list.
+    fn all_locations(&self) -> HashMap<String, usize> {
+        let mut locations: Vec<String> = self
+            .instructions
+            .iter()
+            .flat_map(|(k, instruction)| {
+                let mut to_add = vec![k.to_string()];
+                match instruction {
+                    Instruction::Is { coord: _ } => (),
+                    Instruction::Between { x, y } => {
+                        to_add.push(x.to_string());
+                        to_add.push(y.to_string());
+                    }
+                    Instruction::RelativeTo { from, delta: _ } => {
+                        to_add.push(from.to_string());
+                    }
+                }
+
+                to_add
+            })
+            .unique()
+            .collect();
+        locations.sort();
+
+        locations
+            .into_iter()
+            .enumerate()
+            .map(|(idx, location)| (location, idx))
+            .collect()
+    }
+
     fn new(lines: impl Iterator<Item = String>) -> Self {
         Map {
             instructions: lines.map(Map::parse_line).collect(),
@@ -131,16 +170,68 @@ fn part_1(map: Map) -> (isize, isize) {
 /// equations for lights A, B, C, and D (for illustration, this might not
 /// admit a solution):
 ///
-///       matrix X           Lights
+///       matrix X           Lights    P
 ///   A   B   C   D
-/// | 1   0   0   0   ...|   | A |   | P |  "A is at P"
+/// | 1   0   0   0   ...|   | A |   | Q |  "A is at Q"
 /// | 1  -1   0   0   ...|   | B |   | D |  "A is D from B"
 /// | 0  -1   2  -1   ...| * | C | = | 0 |  "C is between B and D"
 /// | ...                |   | D |   |...|
 /// | ...                |   |...|   |...|
 ///
+/// So this problem is the yak-shaving of translating instructions into
+/// this matrix and vectors, using an off-the-shelf solver and then
+/// reporting the element of Lights corresponding to X.
+#[allow(non_snake_case)]
 fn part_2(map: Map) -> (isize, isize) {
-    map.find(&"X".to_string())
+    let all_locations = map.all_locations();
+    let n_locations = all_locations.len();
+    let n_instructions = map.instructions.len();
+
+    let mut X = DMatrix::<f64>::zeros(n_instructions, n_locations);
+    let mut P = DMatrix::<f64>::zeros(n_instructions, 2);
+
+    for (row_idx, (location, instruction)) in map.instructions.into_iter().enumerate() {
+        let location_col = *all_locations.get(&location).unwrap();
+
+        match instruction {
+            Instruction::Is { coord } => {
+                X[(row_idx, location_col)] = 1.0;
+                P[(row_idx, 0)] = coord.row as f64;
+                P[(row_idx, 1)] = coord.col as f64;
+            }
+            Instruction::Between { x, y } => {
+                let x_col = *all_locations.get(&x).unwrap();
+                let y_col = *all_locations.get(&y).unwrap();
+                X[(row_idx, location_col)] = 2.0;
+                X[(row_idx, x_col)] = -1.0;
+                X[(row_idx, y_col)] = -1.0;
+                // P is already zero for this row.
+            }
+            Instruction::RelativeTo { from, delta } => {
+                let from_col = *all_locations.get(&from).unwrap();
+                X[(row_idx, location_col)] = 1.0;
+                X[(row_idx, from_col)] = -1.0;
+                P[(row_idx, 0)] = delta.row as f64;
+                P[(row_idx, 1)] = delta.col as f64;
+            }
+        }
+    }
+
+    let Lights = X.svd(true, true).solve(&P, 1e-9).unwrap();
+    let X_row = *all_locations.get("X").unwrap();
+    let (row, col) = (Lights[(X_row, 0)], Lights[(X_row, 1)]);
+
+    let row_int: isize = row.round() as isize;
+    let col_int: isize = col.round() as isize;
+    let tolerance: f64 = 0.001;
+    if (row - row_int as f64).abs() > tolerance || (col - col_int as f64).abs() > tolerance {
+        panic!(
+            "something went wrong; found a non-integer solution: {},{}",
+            row, col
+        )
+    }
+
+    (row_int, col_int)
 }
 
 #[cfg(test)]
