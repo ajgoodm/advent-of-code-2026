@@ -7,6 +7,10 @@ pub enum CardinalDirection {
 }
 
 impl CardinalDirection {
+    pub const ALL: [Self; 4] = [Self::North, Self::South, Self::East, Self::West];
+}
+
+impl CardinalDirection {
     pub fn turn_right(&self) -> Self {
         match self {
             CardinalDirection::North => CardinalDirection::East,

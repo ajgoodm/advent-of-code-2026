@@ -67,6 +67,8 @@ impl Mainboard {
     }
 
     fn part_2(&self) -> Option<usize> {
+        println!("recurse!");
+
         match self.verify(&Coord2D::new(0, 0)) {
             BoardState::Complete => return Some(self.print_time()),
             BoardState::SmallLoop => return None,
@@ -127,28 +129,32 @@ impl Mainboard {
         }
     }
 
+    /// Follow the pipes from the pipe tile at `start`, leaving through its first opening.
+    /// Works on unfinished boards: walking into a blank or a dead end is `Incomplete`.
     fn verify(&self, start: &Coord2D<usize>) -> BoardState {
-        if !self.grid.find('.').is_empty() {
-            return BoardState::Incomplete;
-        };
-
         let n_tiles = self.grid.n_rows * self.grid.n_cols - self.grid.find('#').len();
         let mut n_visited: usize = 0;
-        let mut looped = false;
         let mut current_coord = start.clone();
-        let mut dir_to = CardinalDirection::East;
+        let mut dir_to = CHAR_TO_DIRS[&self.grid.get(start).unwrap()].0;
         loop {
             if !self.can_go(&current_coord, &dir_to) {
-                break;
+                return BoardState::Incomplete;
             }
             n_visited += 1;
             current_coord = current_coord.adjacent(&dir_to).unwrap();
 
             if &current_coord == start {
-                looped = true;
-                break;
+                // A loop through every tile leaves no room for blanks
+                return if n_visited == n_tiles {
+                    BoardState::Complete
+                } else {
+                    BoardState::SmallLoop
+                };
             }
             let current_char = self.grid.get(&current_coord).unwrap();
+            if current_char == '.' {
+                return BoardState::Incomplete;
+            }
             dir_to = match (current_char, dir_to) {
                 ('L', CardinalDirection::South) => CardinalDirection::East,
                 ('L', CardinalDirection::West) => CardinalDirection::North,
@@ -165,26 +171,32 @@ impl Mainboard {
                 _ => panic!(),
             };
         }
-
-        if looped && n_visited == n_tiles {
-            BoardState::Complete
-        } else if looped {
-            BoardState::SmallLoop
-        } else {
-            BoardState::Incomplete
-        }
     }
 
+    /// part_1 (deduce) only placed pipes which could be directly deduced to be correct.
+    /// This loop considers when a pipe can be placed because all other candidates cannot
+    /// (all other candidates directly imply a closed loop that does not complete the board,
+    /// checked by calling deduce with a speculative placement). This is continued until
+    /// no further tiles can be placed.
     fn deduce_harder(&mut self) {
         loop {
             let mut update_occurred = false;
             for unknown_coord in self.grid.find('.') {
+                // An early unknown coord may have already filled this in
+                if self.grid.get(&unknown_coord) != Some('.') {
+                    continue;
+                }
+
                 let candidate_chars: Vec<char> = CHAR_TO_DIRS
                     .iter()
                     .filter_map(|(c, (to, from))| {
-                        let connect_to = self.can_go(&unknown_coord, to);
-                        let connect_from = self.can_go(&unknown_coord, from);
-                        if connect_to && connect_from {
+                        let connects_to = self.can_go(&unknown_coord, to);
+                        let connects_from = self.can_go(&unknown_coord, from);
+                        let ignores_a_pipe = CardinalDirection::ALL.iter().any(|dir| {
+                            self.must_go(&unknown_coord, dir) && to != dir && from != dir
+                        });
+
+                        if connects_to && connects_from && !ignores_a_pipe {
                             Some(c)
                         } else {
                             None
