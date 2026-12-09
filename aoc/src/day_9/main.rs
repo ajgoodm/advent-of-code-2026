@@ -28,8 +28,10 @@ fn part_1(mut mb: Mainboard) -> usize {
     mb.print_time()
 }
 
-fn part_2(_mb: Mainboard) -> usize {
-    0
+fn part_2(mut mb: Mainboard) -> usize {
+    mb.solve_part_1();
+    println!("there are {} remaining unknowns", mb.grid.find('.').len());
+    mb.print_time()
 }
 
 struct Mainboard {
@@ -234,5 +236,26 @@ mod tests {
             .map(|x| x.to_string()),
         );
         assert_eq!(part_1(mb), 1853455);
+    }
+
+    #[test]
+    fn test_part_2() {
+        let mb = Mainboard::new(
+            [
+                "..........",
+                ".|.F..|...",
+                "..|....-..",
+                "...L.F-..J",
+                "L...#...-.",
+                ".....-...|",
+                "..7#L..|..",
+                "|.........",
+                "..||..-.-.",
+                "..........",
+            ]
+            .into_iter()
+            .map(|x| x.to_string()),
+        );
+        assert_eq!(part_2(mb), 2663193);
     }
 }
