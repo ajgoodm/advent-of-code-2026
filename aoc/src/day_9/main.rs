@@ -9,6 +9,18 @@ use utils::AocBufReader;
 static BASE_PRINT_TIMES: LazyLock<HashMap<char, usize>> =
     LazyLock::new(|| HashMap::from([('|', 2), ('-', 3), ('F', 5), ('7', 7), ('L', 11), ('J', 13)]));
 
+static CHAR_TO_DIRS: LazyLock<HashMap<char, (CardinalDirection, CardinalDirection)>> =
+    LazyLock::new(|| {
+        HashMap::from([
+            ('|', (CardinalDirection::North, CardinalDirection::South)),
+            ('-', (CardinalDirection::East, CardinalDirection::West)),
+            ('L', (CardinalDirection::North, CardinalDirection::East)),
+            ('J', (CardinalDirection::North, CardinalDirection::West)),
+            ('7', (CardinalDirection::South, CardinalDirection::West)),
+            ('F', (CardinalDirection::East, CardinalDirection::South)),
+        ])
+    });
+
 fn main() {
     println!(
         "part 1: {}",
@@ -31,7 +43,15 @@ fn part_1(mut mb: Mainboard) -> usize {
 
 fn part_2(mut mb: Mainboard) -> usize {
     mb.deduce();
+    mb.deduce_harder();
     mb.part_2().unwrap()
+}
+
+#[derive(Debug, PartialEq, Eq)]
+enum BoardState {
+    Complete,
+    Incomplete,
+    SmallLoop,
 }
 
 #[derive(Clone)]
@@ -47,8 +67,10 @@ impl Mainboard {
     }
 
     fn part_2(&self) -> Option<usize> {
-        if self.verify() {
-            return Some(self.print_time());
+        match self.verify(&Coord2D::new(0, 0)) {
+            BoardState::Complete => return Some(self.print_time()),
+            BoardState::SmallLoop => return None,
+            BoardState::Incomplete => (),
         }
 
         if let Some((next, chars)) = self.to_end() {
@@ -105,15 +127,14 @@ impl Mainboard {
         }
     }
 
-    fn verify(&self) -> bool {
+    fn verify(&self, start: &Coord2D<usize>) -> BoardState {
         if !self.grid.find('.').is_empty() {
-            return false;
+            return BoardState::Incomplete;
         };
-
-        let start = Coord2D::new(0usize, 0);
 
         let n_tiles = self.grid.n_rows * self.grid.n_cols - self.grid.find('#').len();
         let mut n_visited: usize = 0;
+        let mut looped = false;
         let mut current_coord = start.clone();
         let mut dir_to = CardinalDirection::East;
         loop {
@@ -123,7 +144,8 @@ impl Mainboard {
             n_visited += 1;
             current_coord = current_coord.adjacent(&dir_to).unwrap();
 
-            if current_coord == start {
+            if &current_coord == start {
+                looped = true;
                 break;
             }
             let current_char = self.grid.get(&current_coord).unwrap();
@@ -144,7 +166,53 @@ impl Mainboard {
             };
         }
 
-        n_visited == n_tiles
+        if looped && n_visited == n_tiles {
+            BoardState::Complete
+        } else if looped {
+            BoardState::SmallLoop
+        } else {
+            BoardState::Incomplete
+        }
+    }
+
+    fn deduce_harder(&mut self) {
+        loop {
+            let mut update_occurred = false;
+            for unknown_coord in self.grid.find('.') {
+                let candidate_chars: Vec<char> = CHAR_TO_DIRS
+                    .iter()
+                    .filter_map(|(c, (to, from))| {
+                        let connect_to = self.can_go(&unknown_coord, to);
+                        let connect_from = self.can_go(&unknown_coord, from);
+                        if connect_to && connect_from {
+                            Some(c)
+                        } else {
+                            None
+                        }
+                    })
+                    .cloned()
+                    .filter(|c| {
+                        let mut scratch_mb = self.clone();
+                        scratch_mb
+                            .grid
+                            .set(*c, unknown_coord.row, unknown_coord.col);
+                        scratch_mb.deduce();
+                        !(scratch_mb.verify(&unknown_coord) == BoardState::SmallLoop)
+                    })
+                    .collect();
+
+                if candidate_chars.len() == 1 {
+                    self.grid
+                        .set(candidate_chars[0], unknown_coord.row, unknown_coord.col);
+                    self.deduce();
+                    update_occurred = true;
+                }
+            }
+
+            if !update_occurred {
+                break;
+            }
+        }
     }
 
     fn can_go(&self, from: &Coord2D<usize>, dir: &CardinalDirection) -> bool {
@@ -369,19 +437,19 @@ mod tests {
     #[test]
     fn test_verify_1() {
         let mb = Mainboard::new(["F-7", "|#|", "L-J"].into_iter().map(|x| x.to_string()));
-        assert!(mb.verify());
+        assert_eq!(mb.verify(&Coord2D::new(0, 0)), BoardState::Complete);
     }
 
     #[test]
     fn test_verify_2() {
         let mb = Mainboard::new(["F-L", "|#|", "L-J"].into_iter().map(|x| x.to_string()));
-        assert!(!mb.verify());
+        assert_eq!(mb.verify(&Coord2D::new(0, 0)), BoardState::Incomplete);
     }
 
     #[test]
     fn test_verify_3() {
-        let mb = Mainboard::new(["F-L", "L-J", "---"].into_iter().map(|x| x.to_string()));
-        assert!(!mb.verify());
+        let mb = Mainboard::new(["F-7", "L-J", "---"].into_iter().map(|x| x.to_string()));
+        assert_eq!(mb.verify(&Coord2D::new(0, 0)), BoardState::SmallLoop);
     }
 
     #[test]
@@ -402,6 +470,6 @@ mod tests {
             .into_iter()
             .map(|x| x.to_string()),
         );
-        assert!(mb.verify());
+        assert_eq!(mb.verify(&Coord2D::new(0, 0)), BoardState::Complete);
     }
 }
