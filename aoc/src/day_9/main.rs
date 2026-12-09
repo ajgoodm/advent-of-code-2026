@@ -2,6 +2,7 @@ use std::collections::HashMap;
 use std::sync::LazyLock;
 
 use coord_2d::Coord2D;
+use direction::CardinalDirection;
 use grid::Grid;
 use utils::AocBufReader;
 
@@ -24,12 +25,13 @@ fn main() {
 }
 
 fn part_1(mut mb: Mainboard) -> usize {
-    mb.solve_part_1();
+    mb.deduce();
     mb.print_time()
 }
 
 fn part_2(mut mb: Mainboard) -> usize {
-    mb.solve_part_1();
+    mb.deduce();
+    mb.grid.print();
     println!("there are {} remaining unknowns", mb.grid.find('.').len());
     mb.print_time()
 }
@@ -45,77 +47,103 @@ impl Mainboard {
         }
     }
 
-    fn solve_part_1(&mut self) {
+    fn verify(&self) -> bool {
+        if !self.grid.find('.').is_empty() {
+            return false;
+        };
+
+        let start = Coord2D::new(0usize, 0);
+
+        let n_tiles = self.grid.n_rows * self.grid.n_cols - self.grid.find('#').len();
+        let mut n_visited: usize = 0;
+        let mut current_coord = start.clone();
+        let mut dir_to = CardinalDirection::East;
+        loop {
+            if !self.can_go(&current_coord, &dir_to) {
+                break;
+            }
+            n_visited += 1;
+            current_coord = current_coord.adjacent(&dir_to).unwrap();
+
+            if current_coord == start {
+                break;
+            }
+            let current_char = self.grid.get(&current_coord).unwrap();
+            dir_to = match (current_char, dir_to) {
+                ('L', CardinalDirection::South) => CardinalDirection::East,
+                ('L', CardinalDirection::West) => CardinalDirection::North,
+                ('F', CardinalDirection::North) => CardinalDirection::East,
+                ('F', CardinalDirection::West) => CardinalDirection::South,
+                ('7', CardinalDirection::East) => CardinalDirection::South,
+                ('7', CardinalDirection::North) => CardinalDirection::West,
+                ('J', CardinalDirection::South) => CardinalDirection::West,
+                ('J', CardinalDirection::East) => CardinalDirection::North,
+                ('-', CardinalDirection::East) => CardinalDirection::East,
+                ('-', CardinalDirection::West) => CardinalDirection::West,
+                ('|', CardinalDirection::North) => CardinalDirection::North,
+                ('|', CardinalDirection::South) => CardinalDirection::South,
+                _ => panic!(),
+            };
+        }
+
+        n_visited == n_tiles
+    }
+
+    fn can_go(&self, from: &Coord2D<usize>, dir: &CardinalDirection) -> bool {
+        if let Some(to) = from.adjacent(dir) {
+            if let Some(c) = self.grid.get(&to) {
+                match dir {
+                    CardinalDirection::North => matches!(c, '.' | '|' | 'F' | '7'),
+                    CardinalDirection::East => matches!(c, '.' | '-' | '7' | 'J'),
+                    CardinalDirection::South => matches!(c, '.' | '|' | 'L' | 'J'),
+                    CardinalDirection::West => matches!(c, '.' | '-' | 'F' | 'L'),
+                }
+            } else {
+                false
+            }
+        } else {
+            false
+        }
+    }
+
+    fn must_go(&self, from: &Coord2D<usize>, dir: &CardinalDirection) -> bool {
+        if let Some(to) = from.adjacent(dir) {
+            if let Some(c) = self.grid.get(&to) {
+                match dir {
+                    CardinalDirection::North => matches!(c, '|' | 'F' | '7'),
+                    CardinalDirection::East => matches!(c, '-' | '7' | 'J'),
+                    CardinalDirection::South => matches!(c, '|' | 'L' | 'J'),
+                    CardinalDirection::West => matches!(c, '-' | 'F' | 'L'),
+                }
+            } else {
+                false
+            }
+        } else {
+            false
+        }
+    }
+
+    fn deduce(&mut self) {
         loop {
             let unknowns = self.grid.find('.');
             let mut to_update: Vec<(Coord2D<usize>, char)> = vec![];
             for coord in unknowns {
-                let (can_go_up, must_go_up): (bool, bool) = {
-                    if let Some(n) = coord.north() {
-                        match self.grid.get(&n) {
-                            Some(c) => {
-                                if c == '.' {
-                                    (true, false)
-                                } else if matches!(c, '|' | 'F' | '7') {
-                                    (true, true)
-                                } else {
-                                    (false, false)
-                                }
-                            }
-                            None => (false, false),
-                        }
-                    } else {
-                        (false, false)
-                    }
-                };
-                let (can_go_right, must_go_right): (bool, bool) = {
-                    let e = coord.east();
-                    match self.grid.get(&e) {
-                        Some(e) => {
-                            if e == '.' {
-                                (true, false)
-                            } else if matches!(e, '-' | '7' | 'J') {
-                                (true, true)
-                            } else {
-                                (false, false)
-                            }
-                        }
-                        None => (false, false),
-                    }
-                };
-                let (can_go_down, must_go_down): (bool, bool) = {
-                    let s = coord.south();
-                    match self.grid.get(&s) {
-                        Some(s) => {
-                            if s == '.' {
-                                (true, false)
-                            } else if matches!(s, '|' | 'L' | 'J') {
-                                (true, true)
-                            } else {
-                                (false, false)
-                            }
-                        }
-                        None => (false, false),
-                    }
-                };
-                let (can_go_left, must_go_left): (bool, bool) = {
-                    if let Some(w) = coord.west() {
-                        match self.grid.get(&w) {
-                            Some(w) => {
-                                if w == '.' {
-                                    (true, false)
-                                } else if matches!(w, '-' | 'F' | 'L') {
-                                    (true, true)
-                                } else {
-                                    (false, false)
-                                }
-                            }
-                            None => (false, false),
-                        }
-                    } else {
-                        (false, false)
-                    }
-                };
+                let (can_go_up, must_go_up): (bool, bool) = (
+                    self.can_go(&coord, &CardinalDirection::North),
+                    self.must_go(&coord, &CardinalDirection::North),
+                );
+                let (can_go_right, must_go_right): (bool, bool) = (
+                    self.can_go(&coord, &CardinalDirection::East),
+                    self.must_go(&coord, &CardinalDirection::East),
+                );
+                let (can_go_down, must_go_down): (bool, bool) = (
+                    self.can_go(&coord, &CardinalDirection::South),
+                    self.must_go(&coord, &CardinalDirection::South),
+                );
+                let (can_go_left, must_go_left): (bool, bool) = (
+                    self.can_go(&coord, &CardinalDirection::West),
+                    self.must_go(&coord, &CardinalDirection::West),
+                );
 
                 match (can_go_up, can_go_right, can_go_down, can_go_left) {
                     (true, true, false, false) => {
@@ -257,5 +285,44 @@ mod tests {
             .map(|x| x.to_string()),
         );
         assert_eq!(part_2(mb), 2663193);
+    }
+
+    #[test]
+    fn test_verify_1() {
+        let mb = Mainboard::new(["F-7", "|#|", "L-J"].into_iter().map(|x| x.to_string()));
+        assert!(mb.verify());
+    }
+
+    #[test]
+    fn test_verify_2() {
+        let mb = Mainboard::new(["F-L", "|#|", "L-J"].into_iter().map(|x| x.to_string()));
+        assert!(!mb.verify());
+    }
+
+    #[test]
+    fn test_verify_3() {
+        let mb = Mainboard::new(["F-L", "L-J", "---"].into_iter().map(|x| x.to_string()));
+        assert!(!mb.verify());
+    }
+
+    #[test]
+    fn test_verify_4() {
+        let mb = Mainboard::new(
+            [
+                "F7F-7F7F-7",
+                "|||FJ||L7|",
+                "||||FJL-J|",
+                "|LJLJF---J",
+                "L--7#L---7",
+                "F--JF-7F7|",
+                "|F7#L7||||",
+                "|||F7|LJLJ",
+                "|||||L---7",
+                "LJLJL----J",
+            ]
+            .into_iter()
+            .map(|x| x.to_string()),
+        );
+        assert!(mb.verify());
     }
 }
