@@ -31,11 +31,10 @@ fn part_1(mut mb: Mainboard) -> usize {
 
 fn part_2(mut mb: Mainboard) -> usize {
     mb.deduce();
-    mb.grid.print();
-    println!("there are {} remaining unknowns", mb.grid.find('.').len());
-    mb.print_time()
+    mb.part_2().unwrap()
 }
 
+#[derive(Clone)]
 struct Mainboard {
     grid: Grid<char>,
 }
@@ -44,6 +43,65 @@ impl Mainboard {
     fn new(lines: impl Iterator<Item = String>) -> Self {
         Self {
             grid: Grid::from_line_iter(lines),
+        }
+    }
+
+    fn part_2(&self) -> Option<usize> {
+        if self.verify() {
+            return Some(self.print_time());
+        }
+
+        if let Some((next, chars)) = self.to_end() {
+            let candidates = BoardCandidates {
+                board: self,
+                to_mutate: next,
+                chars,
+            };
+            candidates.filter_map(|c| c.part_2()).next()
+        } else {
+            None
+        }
+    }
+
+    fn to_end(&self) -> Option<(Coord2D<usize>, Vec<char>)> {
+        let start = Coord2D::new(0usize, 0);
+        let mut current_coord = start.clone();
+        let mut dir_to = CardinalDirection::East;
+        loop {
+            if !self.can_go(&current_coord, &dir_to) {
+                return None;
+            }
+
+            current_coord = current_coord.adjacent(&dir_to).unwrap();
+            if current_coord == start {
+                return None;
+            }
+
+            let current_char = self.grid.get(&current_coord).unwrap();
+            if current_char == '.' {
+                match dir_to {
+                    CardinalDirection::North => return Some((current_coord, vec!['|', '7', 'F'])),
+                    CardinalDirection::East => return Some((current_coord, vec!['-', 'J', '7'])),
+                    CardinalDirection::South => return Some((current_coord, vec!['|', 'J', 'L'])),
+                    CardinalDirection::West => return Some((current_coord, vec!['-', 'F', 'L'])),
+                }
+            }
+
+            dir_to = match (current_char, dir_to) {
+                ('L', CardinalDirection::South) => CardinalDirection::East,
+                ('L', CardinalDirection::West) => CardinalDirection::North,
+                ('F', CardinalDirection::North) => CardinalDirection::East,
+                ('F', CardinalDirection::West) => CardinalDirection::South,
+                ('7', CardinalDirection::East) => CardinalDirection::South,
+                ('7', CardinalDirection::North) => CardinalDirection::West,
+                ('J', CardinalDirection::South) => CardinalDirection::West,
+                ('J', CardinalDirection::East) => CardinalDirection::North,
+                ('-', CardinalDirection::East) => CardinalDirection::East,
+                ('-', CardinalDirection::West) => CardinalDirection::West,
+                ('|', CardinalDirection::North) => CardinalDirection::North,
+                ('|', CardinalDirection::South) => CardinalDirection::South,
+                _ => panic!(),
+            };
         }
     }
 
@@ -210,6 +268,27 @@ impl Mainboard {
                 base * position_factor
             })
             .sum()
+    }
+}
+
+struct BoardCandidates<'a> {
+    board: &'a Mainboard,
+    to_mutate: Coord2D<usize>,
+    chars: Vec<char>,
+}
+
+impl Iterator for BoardCandidates<'_> {
+    type Item = Mainboard;
+
+    fn next(&mut self) -> Option<Mainboard> {
+        match self.chars.pop() {
+            Some(c) => {
+                let mut mb = self.board.clone();
+                mb.grid.set(c, self.to_mutate.row, self.to_mutate.col);
+                Some(mb)
+            }
+            None => None,
+        }
     }
 }
 
