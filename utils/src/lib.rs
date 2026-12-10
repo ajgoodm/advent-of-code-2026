@@ -75,8 +75,10 @@ pub fn shortest_path_length<
 ) -> Option<C> {
     let mut cost_to_reach: HashMap<N, C> = HashMap::from([(start.clone(), C::zero())]);
 
-    let mut nodes: Vec<N> = vec![start];
     // BinaryHeap is max heap by default; wrapping in Reverse, it is effectively min heap by cost
+    // Use a list of nodes and reference them by index in the BinaryHeap
+    // so they don't have to implement Ord
+    let mut nodes: Vec<N> = vec![start];
     let mut cost_and_node_idx_min_heap: BinaryHeap<Reverse<(C, usize)>> =
         BinaryHeap::from([Reverse((C::zero(), 0))]);
 
@@ -102,6 +104,70 @@ pub fn shortest_path_length<
                 cost_to_reach.insert(neighbor.clone(), neighbor_cost);
                 nodes.push(neighbor);
                 cost_and_node_idx_min_heap.push(Reverse((neighbor_cost, nodes.len() - 1)));
+            }
+        }
+    }
+
+    None
+}
+
+/// A* search: the same as `shortest_path_length`, except the heap is
+/// ordered by `cost + heuristic(node)` instead of `cost`. That steers the
+/// search towards the ends, so far fewer nodes get expanded.
+///
+/// `heuristic(node)` is an estimate of the remaining cost from `node` to
+/// the nearest end. It must never overestimate that cost (admissible), or
+/// the returned length may not be the shortest. If it also never drops by
+/// more than the cost of a single step (consistent), each node is expanded
+/// at most once, as in `shortest_path_length`.
+///
+/// A heuristic that always returns zero turns this back into plain Dijkstra.
+pub fn a_star_shortest_path_length<
+    N: Eq + PartialEq + Hash + Clone,
+    C: Integer + Copy,
+    G: DijkstraSearchable<Node = N, Cost = C>,
+    H: Fn(&N) -> C,
+>(
+    graph: G,
+    start: N,
+    ends: HashSet<N>,
+    heuristic: H,
+) -> Option<C> {
+    let mut cost_to_reach: HashMap<N, C> = HashMap::from([(start.clone(), C::zero())]);
+
+    // BinaryHeap is max heap by default; wrapping in Reverse, it is effectively min heap by cost
+    // Use a list of nodes and reference them by index in the BinaryHeap
+    // so they don't have to implement Ord
+    let mut nodes: Vec<N> = vec![start.clone()];
+    let mut heuristic_cost_min_heap: BinaryHeap<Reverse<(C, C, usize)>> =
+        BinaryHeap::from([Reverse((heuristic(&start), C::zero(), 0))]);
+
+    while let Some(Reverse((_, cost, node_idx))) = heuristic_cost_min_heap.pop() {
+        let next = nodes[node_idx].clone();
+
+        // A cheaper route to this node was found after this entry was pushed,
+        // so it has already been (or will be) processed at that lower cost.
+        if cost_to_reach[&next] < cost {
+            continue;
+        }
+
+        if ends.contains(&next) {
+            return Some(cost);
+        }
+
+        for (neighbor, neighbor_cost) in graph.neighbors(&next, cost) {
+            let is_best_cost_for_neighbor = match cost_to_reach.get(&neighbor) {
+                Some(old_cost) => neighbor_cost < *old_cost,
+                None => true,
+            };
+            if is_best_cost_for_neighbor {
+                cost_to_reach.insert(neighbor.clone(), neighbor_cost);
+                nodes.push(neighbor.clone());
+                heuristic_cost_min_heap.push(Reverse((
+                    heuristic(&neighbor) + neighbor_cost,
+                    neighbor_cost,
+                    nodes.len() - 1,
+                )));
             }
         }
     }

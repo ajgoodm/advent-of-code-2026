@@ -1,9 +1,9 @@
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet, VecDeque};
 
 use coord_2d::Coord2D;
 use direction::CardinalDirection;
 use grid::Grid;
-use utils::{shortest_path_length, AocBufReader, DijkstraSearchable};
+use utils::{a_star_shortest_path_length, shortest_path_length, AocBufReader, DijkstraSearchable};
 
 fn main() {
     println!(
@@ -64,8 +64,26 @@ fn part_2(maps: Vec<Map>) -> usize {
                 })
                 .collect();
 
-            println!("{:?}", end);
-            shortest_path_length(map.to_part_2(), start, HashSet::from([end])).unwrap()
+            // the distance from any coordinate to the nearest shelter
+            // to be used as a heuristic for A*
+            let distances_to_end: HashMap<Coord2D<usize>, usize> = end
+                .iter()
+                .flat_map(|shelter| map.distances_from(shelter))
+                .collect();
+
+            // a closure that captures distances_to_end
+            // for a given state (set of robot positions), returns the maximum
+            // distance a robot must travel to its shelter.
+            let heuristic = |robots: &Vec<Coord2D<usize>>| {
+                robots
+                    .iter()
+                    .map(|r| *distances_to_end.get(r).unwrap())
+                    .max()
+                    .unwrap()
+            };
+
+            a_star_shortest_path_length(map.to_part_2(), start, HashSet::from([end]), heuristic)
+                .unwrap()
         })
         .product()
 }
@@ -113,6 +131,24 @@ impl Map {
         MapPart2 {
             map: self.map.clone(),
         }
+    }
+
+    /// a map from each coordinate reachable from source
+    /// to the number of steps to reach that coordinate
+    fn distances_from(&self, source: &Coord2D<usize>) -> HashMap<Coord2D<usize>, usize> {
+        let mut result: HashMap<Coord2D<usize>, usize> = HashMap::from([(source.clone(), 0)]);
+        let mut to_visit = VecDeque::from([source.clone()]);
+        while let Some(current) = to_visit.pop_front() {
+            let distance_to_current = *result.get(&current).unwrap();
+            for (neighbor, cost) in self.neighbors(&current, distance_to_current) {
+                if !result.contains_key(&neighbor) {
+                    result.insert(neighbor.clone(), cost);
+                    to_visit.push_back(neighbor);
+                }
+            }
+        }
+
+        result
     }
 }
 
