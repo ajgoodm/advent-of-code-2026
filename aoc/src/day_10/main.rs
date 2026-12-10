@@ -1,4 +1,7 @@
+use std::collections::HashSet;
+
 use coord_2d::Coord2D;
+use direction::CardinalDirection;
 use grid::Grid;
 use utils::{shortest_path_length, AocBufReader, DijkstraSearchable};
 
@@ -41,8 +44,30 @@ fn part_1(maps: Vec<Map>) -> usize {
         .product()
 }
 
-fn part_2(_maps: Vec<Map>) -> usize {
-    0
+fn part_2(maps: Vec<Map>) -> usize {
+    maps.into_iter()
+        .map(|map| {
+            let start = map.robots.clone();
+            let shelters = map.shelters.clone();
+
+            let end: Vec<Coord2D<usize>> = start
+                .iter()
+                .map(|r| {
+                    shelters
+                        .iter()
+                        .filter_map(|s| {
+                            shortest_path_length(map.clone(), r.clone(), HashSet::from([s.clone()]))
+                                .map(|_| s.clone())
+                        })
+                        .next()
+                        .unwrap()
+                })
+                .collect();
+
+            println!("{:?}", end);
+            shortest_path_length(map.to_part_2(), start, HashSet::from([end])).unwrap()
+        })
+        .product()
 }
 
 fn parse_input(input: impl Iterator<Item = String>) -> Vec<Map> {
@@ -83,6 +108,12 @@ impl Map {
             shelters,
         }
     }
+
+    fn to_part_2(&self) -> MapPart2 {
+        MapPart2 {
+            map: self.map.clone(),
+        }
+    }
 }
 
 impl DijkstraSearchable for Map {
@@ -106,6 +137,46 @@ impl DijkstraSearchable for Map {
                         None
                     }
                 }
+            })
+            .collect()
+    }
+}
+
+#[derive(Clone)]
+struct MapPart2 {
+    map: Grid<char>,
+}
+
+impl DijkstraSearchable for MapPart2 {
+    type Node = Vec<Coord2D<usize>>;
+    type Cost = usize;
+
+    fn neighbors(
+        &self,
+        previous: &Self::Node,
+        previous_cost: Self::Cost,
+    ) -> Vec<(Self::Node, Self::Cost)> {
+        CardinalDirection::ALL
+            .into_iter()
+            .map(|dir| {
+                let result = previous
+                    .clone()
+                    .into_iter()
+                    .map(|r| match r.adjacent(&dir) {
+                        Some(new) => match self.map.get(&new) {
+                            Some(c) => {
+                                if matches!(c, '.' | 'S') {
+                                    new
+                                } else {
+                                    r
+                                }
+                            }
+                            None => r,
+                        },
+                        None => r,
+                    })
+                    .collect();
+                (result, previous_cost + 1)
             })
             .collect()
     }

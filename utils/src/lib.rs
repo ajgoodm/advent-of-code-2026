@@ -1,5 +1,6 @@
 use std::{
-    collections::{HashMap, HashSet},
+    cmp::Reverse,
+    collections::{BinaryHeap, HashMap, HashSet},
     fmt::Debug,
     fs::File,
     hash::Hash,
@@ -72,25 +73,36 @@ pub fn shortest_path_length<
     start: N,
     ends: HashSet<N>,
 ) -> Option<C> {
-    let mut cost_to_reach: HashMap<N, C> = HashMap::from([(start, C::zero())]);
-    let mut visited: HashSet<N> = HashSet::new();
+    let mut cost_to_reach: HashMap<N, C> = HashMap::from([(start.clone(), C::zero())]);
 
-    while let Some((next, cost)) = cost_to_reach
-        .iter()
-        .filter(|(node, _)| !visited.contains(node))
-        .min_by_key(|(_, cost)| *cost)
-    {
-        if ends.contains(next) {
-            return Some(*cost);
+    let mut nodes: Vec<N> = vec![start];
+    // BinaryHeap is max heap by default; wrapping in Reverse, it is effectively min heap by cost
+    let mut cost_and_node_idx_min_heap: BinaryHeap<Reverse<(C, usize)>> =
+        BinaryHeap::from([Reverse((C::zero(), 0))]);
+
+    while let Some(Reverse((cost, node_idx))) = cost_and_node_idx_min_heap.pop() {
+        let next = nodes[node_idx].clone();
+
+        // A cheaper route to this node was found after this entry was pushed,
+        // so it has already been (or will be) processed at that lower cost.
+        if cost_to_reach[&next] < cost {
+            continue;
         }
 
-        visited.insert(next.clone());
-        for (neighbor, neighbor_cost) in graph.neighbors(next, *cost) {
-            let updated_cost = match cost_to_reach.get(&neighbor) {
-                Some(old_cost) => std::cmp::min(old_cost, &neighbor_cost),
-                None => &neighbor_cost,
+        if ends.contains(&next) {
+            return Some(cost);
+        }
+
+        for (neighbor, neighbor_cost) in graph.neighbors(&next, cost) {
+            let is_best_cost_for_neighbor = match cost_to_reach.get(&neighbor) {
+                Some(old_cost) => neighbor_cost < *old_cost,
+                None => true,
             };
-            cost_to_reach.insert(neighbor, *updated_cost);
+            if is_best_cost_for_neighbor {
+                cost_to_reach.insert(neighbor.clone(), neighbor_cost);
+                nodes.push(neighbor);
+                cost_and_node_idx_min_heap.push(Reverse((neighbor_cost, nodes.len() - 1)));
+            }
         }
     }
 
