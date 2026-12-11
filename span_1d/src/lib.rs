@@ -13,19 +13,16 @@ impl<T: Integer + Copy + TryFrom<usize>> Span1D<T>
 where
     <T as TryFrom<usize>>::Error: std::fmt::Debug,
 {
-    pub fn new(start: T, len: usize) -> Self
-    where
-        <T as TryFrom<usize>>::Error: std::fmt::Debug,
-    {
+    pub fn new(start: T, len: usize) -> Self {
         Self { start, len }
     }
 
     pub fn from_start_end_inclusive(start: T, end: T) -> Self
     where
-        <T as TryFrom<usize>>::Error: std::fmt::Debug,
-        usize: From<T>,
+        T: TryInto<usize>,
+        <T as TryInto<usize>>::Error: std::fmt::Debug,
     {
-        let len: usize = (end - start).into();
+        let len: usize = (end - start).try_into().unwrap();
         Self {
             start,
             len: len + 1,
@@ -52,6 +49,10 @@ where
         !(self.end() <= other.start || self.start >= other.end())
     }
 
+    pub fn touches(&self, other: &Self) -> bool {
+        !(self.end() < other.start || self.start > other.end())
+    }
+
     /// WARNING: this function was for day 9 specifically
     ///  and behaves in a maybe unexpected way for spans
     /// with length 1 (in that we necessarily can't decrement
@@ -76,11 +77,25 @@ where
 
     pub fn merge(self, other: Self) -> Self
     where
-        <T as TryFrom<usize>>::Error: std::fmt::Debug,
-        usize: From<T>,
+        T: TryInto<usize>,
+        <T as TryInto<usize>>::Error: std::fmt::Debug,
     {
         if !self.intersects(&other) {
             panic!("cannot merge disjoint spans");
+        }
+
+        let start = std::cmp::min(self.start, other.start);
+        let end = std::cmp::max(self.end(), other.end());
+        Self::from_start_end_inclusive(start, end - T::one())
+    }
+
+    pub fn merge_touching(self, other: Self) -> Self
+    where
+        T: TryInto<usize>,
+        <T as TryInto<usize>>::Error: std::fmt::Debug,
+    {
+        if !self.touches(&other) {
+            panic!("cannot merge spans that don't touch");
         }
 
         let start = std::cmp::min(self.start, other.start);
@@ -93,8 +108,8 @@ where
     /// and return the new collection
     pub fn melt(mut to_melt: Vec<Self>) -> Vec<Self>
     where
-        <T as TryFrom<usize>>::Error: std::fmt::Debug,
-        usize: From<T>,
+        T: TryInto<usize>,
+        <T as TryInto<usize>>::Error: std::fmt::Debug,
     {
         let mut disjoint: Vec<Self> = vec![];
         while let Some(first) = to_melt.pop() {
@@ -116,6 +131,43 @@ where
                 let merged = intersecting
                     .into_iter()
                     .fold(first, |acc, other| acc.merge(other));
+                to_melt = not_intersecting;
+                to_melt.push(merged);
+            }
+        }
+
+        disjoint.sort_by_key(|k| k.start);
+        disjoint
+    }
+
+    /// Any input spans that itersect or touch each other are merged
+    /// Continue until all spans in the collection are disjoint
+    /// and return the new collection
+    pub fn coalesce(mut to_melt: Vec<Self>) -> Vec<Self>
+    where
+        T: TryInto<usize>,
+        <T as TryInto<usize>>::Error: std::fmt::Debug,
+    {
+        let mut disjoint: Vec<Self> = vec![];
+        while let Some(first) = to_melt.pop() {
+            let mut intersecting: Vec<Self> = vec![];
+            let mut not_intersecting: Vec<Self> = vec![];
+
+            for span in to_melt.into_iter() {
+                if first.touches(&span) {
+                    intersecting.push(span);
+                } else {
+                    not_intersecting.push(span);
+                }
+            }
+
+            if intersecting.is_empty() {
+                disjoint.push(first);
+                to_melt = not_intersecting;
+            } else {
+                let merged = intersecting
+                    .into_iter()
+                    .fold(first, |acc, other| acc.merge_touching(other));
                 to_melt = not_intersecting;
                 to_melt.push(merged);
             }

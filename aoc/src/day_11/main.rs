@@ -2,6 +2,7 @@ use std::sync::LazyLock;
 
 use regex::Regex;
 
+use span_1d::Span1D;
 use utils::AocBufReader;
 
 static ADD_REGEX: LazyLock<Regex> = LazyLock::new(|| {
@@ -44,9 +45,32 @@ fn part_1(conditional_instructions: Vec<ConditionalInstruction>) -> isize {
     acc
 }
 
-fn part_2(_conditional_instructions: Vec<ConditionalInstruction>) -> isize {
-    0
+fn part_2(conditional_instructions: Vec<ConditionalInstruction>) -> usize {
+    let mut intervals: Vec<Span1D<isize>> = vec![Span1D::new(2026, 1)];
+    for ci in conditional_instructions.into_iter().rev() {
+        let mut new_intervals: Vec<Span1D<isize>> = vec![];
+        if let Some(conditional) = ci.conditional {
+            for interval in intervals {
+                let preimage = ci.instruction.preimage(&interval);
+                if let Some(trimmed) = conditional.trim_interval(preimage) {
+                    new_intervals.push(trimmed);
+                }
+
+                if let Some(trimmed) = conditional.negation().trim_interval(interval) {
+                    new_intervals.push(trimmed)
+                }
+            }
+        } else {
+            for interval in intervals {
+                new_intervals.push(ci.instruction.preimage(&interval))
+            }
+        }
+
+        intervals = Span1D::coalesce(new_intervals);
+    }
+    intervals.iter().map(|i| i.len).sum()
 }
+
 #[derive(Debug, PartialEq, Eq)]
 enum Instruction {
     Add { x: isize },
@@ -58,6 +82,13 @@ impl Instruction {
         match self {
             Self::Add { x } => acc + *x,
             Self::SubtractFrom { x } => x - acc,
+        }
+    }
+
+    fn preimage(&self, i: &Span1D<isize>) -> Span1D<isize> {
+        match self {
+            Self::Add { x } => Span1D::new(i.start - x, i.len),
+            Self::SubtractFrom { x } => Span1D::new(x - (i.end() - 1), i.len),
         }
     }
 }
@@ -73,6 +104,43 @@ impl Conditional {
         match self {
             Self::GreaterThan { y } => acc > y,
             Self::LessThan { y } => acc < y,
+        }
+    }
+
+    fn negation(&self) -> Self {
+        match self {
+            Self::GreaterThan { y } => Self::LessThan { y: *y + 1 },
+            Self::LessThan { y } => Self::GreaterThan { y: *y - 1 },
+        }
+    }
+
+    /// return the part of interval (if any) for which self is true
+    fn trim_interval(&self, interval: Span1D<isize>) -> Option<Span1D<isize>> {
+        match self {
+            Self::LessThan { y } => {
+                if interval.start >= *y {
+                    None
+                } else {
+                    let new_end = interval.end().min(*y);
+                    let new_len = new_end - interval.start;
+                    Some(Span1D {
+                        start: interval.start,
+                        len: new_len as usize,
+                    })
+                }
+            }
+            Self::GreaterThan { y } => {
+                if (interval.end() - 1) <= *y {
+                    None
+                } else {
+                    let new_start = interval.start.max(*y + 1);
+                    let new_len = interval.end() - new_start;
+                    Some(Span1D {
+                        start: new_start,
+                        len: new_len as usize,
+                    })
+                }
+            }
         }
     }
 }
@@ -174,5 +242,16 @@ mod tests {
         .map(|x| x.to_string().into())
         .collect();
         assert_eq!(part_2(conditional_instructions), 40);
+    }
+
+    #[rstest]
+    #[case(Instruction::Add {x: 2}, Span1D::new(0, 4), Span1D::new(-2, 4))]
+    #[case(Instruction::SubtractFrom { x: 2 }, Span1D::new(0, 4), Span1D::new(-1, 4))]
+    fn test_preimage(
+        #[case] instruction: Instruction,
+        #[case] interval: Span1D<isize>,
+        #[case] expected: Span1D<isize>,
+    ) {
+        assert_eq!(instruction.preimage(&interval), expected);
     }
 }
