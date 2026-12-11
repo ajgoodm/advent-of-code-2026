@@ -56,5 +56,9 @@ path = "src/day_9/main.rs"
 name = "day_10"
 path = "src/day_10/main.rs"
 
+[[bin]]
+name = "day_11"
+path = "src/day_11/main.rs"
+
 [dev-dependencies]
 rstest = "0.29.1"
