@@ -29,6 +29,15 @@ impl CardinalDirection {
         }
     }
 
+    pub fn reverse(&self) -> Self {
+        match self {
+            CardinalDirection::North => CardinalDirection::South,
+            CardinalDirection::West => CardinalDirection::East,
+            CardinalDirection::South => CardinalDirection::North,
+            CardinalDirection::East => CardinalDirection::West,
+        }
+    }
+
     pub fn from_char(c: char) -> Self {
         match c {
             '^' => Self::North,
